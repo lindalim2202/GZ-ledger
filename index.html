@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#8e2420">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="广州记账">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>广州记账 离线版</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbf6ee,#17110f);--card:light-dark(#fff,#231a17);--ink:light-dark(#2a1a14,#f3e9df);--mute:light-dark(#7a665b,#b9a597);--line:light-dark(#eadccb,#3a2c26);--red:#8e2420;--red2:light-dark(#8e2420,#e8796a);--amb:#e3a33a;--soft:light-dark(#f6ebdc,#2c211d)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif;padding-bottom:90px}
+.top{background:var(--red);color:#fff7ec;padding:calc(18px + env(safe-area-inset-top)) 16px 22px}
+.in{max-width:640px;margin:0 auto}
+h1{font-size:19px;margin:0}
+.who{margin-top:14px;font-size:15px;opacity:.9}
+.amt{font:900 clamp(40px,11vw,58px)/1.05 "Songti SC",serif;color:#ffd58a;white-space:nowrap}
+.sub{font-size:13px;opacity:.85}
+.ppl{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.ppl div{background:rgba(255,255,255,.12);border-radius:12px;padding:8px 12px;font-size:13px}
+.ppl b{display:block;font-size:17px}
+main{max-width:640px;margin:0 auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
+h2{font-size:18px;margin:0 0 8px}
+.day h3{font-size:14px;color:var(--mute);font-weight:500;margin:14px 0 4px;display:flex;justify-content:space-between}
+.it{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:11px 0;border-top:1px solid var(--line);cursor:pointer}
+.it .t{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.it .m{font-size:13px;color:var(--mute)}
+.it .r{text-align:right;white-space:nowrap}.it .r small{display:block;font-size:12px;color:var(--mute)}
+.btn{border:0;border-radius:12px;min-height:44px;padding:10px 14px;font:inherit;font-size:15px;cursor:pointer;background:var(--soft);color:var(--ink)}
+.btn.pri{background:var(--red);color:#fff7ec}
+.btn.danger{background:none;border:1px solid var(--line);color:var(--red2)}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.fab{position:fixed;right:16px;bottom:18px;background:var(--red);color:#fff7ec;border:0;border-radius:99px;min-height:56px;padding:0 24px;font-size:17px;font-weight:700;box-shadow:0 8px 24px rgba(80,10,10,.35);cursor:pointer}
+.sheet{position:fixed;inset:0;background:rgba(20,8,6,.55);display:none;z-index:9}
+.sheet.on{display:block}
+.panel{position:absolute;left:0;right:0;bottom:0;max-width:560px;margin:0 auto;max-height:94dvh;overflow:auto;background:var(--bg);border-radius:20px 20px 0 0;padding:18px 16px 24px}
+label.f{display:block;font-size:14px;color:var(--mute);margin:12px 0 6px}
+input,select,textarea{font:inherit;font-size:16px;width:100%;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;padding:10px 12px;min-height:46px}
+.amtrow{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:8px}
+.amtrow input{font-size:26px;font-weight:700}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip input{position:absolute;opacity:0;width:1px;height:1px}
+.chip span{display:inline-flex;align-items:center;min-height:42px;padding:8px 14px;border-radius:99px;border:1px solid var(--line);background:var(--card);cursor:pointer}
+.chip input:checked+span{background:var(--red);border-color:var(--red);color:#fff7ec}
+.foot{display:flex;gap:8px;margin-top:18px}.foot .pri{flex:1}
+.err{color:var(--red2);font-size:14px;min-height:1.2em;margin-top:6px}
+.note{font-size:13px;color:var(--mute)}
+.empty{text-align:center;color:var(--mute);padding:24px 8px}
+textarea.out{font:12px/1.4 monospace;min-height:120px}
+.warn{background:#ffd58a;color:#3a2208;border-radius:12px;padding:10px 12px;font-size:14px;margin-bottom:14px}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:99px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:20}.toast.on{opacity:1}
+</style>
+</head>
+<body>
+<header class="top"><div class="in">
+  <h1>广州记账 · 离线版</h1>
+  <div class="who" id="who">还没有记录</div>
+  <div class="amt" id="amt">RM0.00</div>
+  <div class="sub" id="tot">这部手机记下的旅途开销</div>
+  <div class="ppl"><div>Linda 已付<b id="pL">RM0.00</b></div><div>Ee Teng 已付<b id="pE">RM0.00</b></div></div>
+</div></header>
+
+<main>
+  <div class="warn" id="nostore" hidden>这个浏览器无法保存资料，关掉页面后记录会消失。请换用 Chrome 或 Safari 打开这个文件。</div>
+  <section class="card"><h2>账目</h2><div id="list"></div></section>
+  <section class="card">
+    <h2>汇率</h2>
+    <div class="row" style="align-items:center">1 人民币 = RM <input id="rate" type="number" step="0.0001" inputmode="decimal" style="width:7em"> <button class="btn" id="saveRate">保存</button></div>
+  </section>
+  <section class="card">
+    <h2>备份 / 回国后导入</h2>
+    <p class="note">每晚按一次「复制备份码」，贴到你自己的 WhatsApp 或微信「文件传输助手」，以防手机浏览器清掉资料。回马来西亚后，把备份码贴进在线版「广州记账」的「导入离线记录」。</p>
+    <div class="row">
+      <button class="btn pri" id="exp">复制备份码</button>
+      <button class="btn" id="sum">复制结算摘要</button>
+      <button class="btn" id="imp">贴上备份码还原</button>
+    </div>
+    <textarea class="out" id="box" hidden placeholder="复制失败时，备份码会显示在这里，请长按全选复制；或在这里贴上备份码后按「还原」"></textarea>
+    <div class="row" id="impRow" hidden style="margin-top:8px"><button class="btn pri" id="impGo">还原</button></div>
+  </section>
+</main>
+
+<button class="fab" id="add">＋ 记一笔</button>
+
+<div class="sheet" id="sheet"><form class="panel" id="form" novalidate>
+  <h2 id="fT">记一笔</h2>
+  <label class="f" for="fAmt">金额</label>
+  <div class="amtrow"><input id="fAmt" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0.00"><select id="fCur"><option value="CNY">人民币 ¥</option><option value="MYR">马币 RM</option></select></div>
+  <label class="f" for="fTi">项目</label><input id="fTi" maxlength="80" placeholder="例如：点都德早茶">
+  <label class="f">类别</label><div class="chips" id="fCat"></div>
+  <label class="f">谁付的</label><div class="chips" id="fPay"></div>
+  <label class="f">怎么分</label><div class="chips" id="fSplit"></div>
+  <label class="f" for="fDate">日期</label><input id="fDate" type="date">
+  <label class="f" for="fNote">备注（收据照片请存在手机相册）</label><textarea id="fNote" rows="2" maxlength="300"></textarea>
+  <div class="err" id="fErr"></div>
+  <div class="foot"><button type="button" class="btn" id="fX">取消</button><button type="button" class="btn danger" id="fDel" hidden>删除</button><button class="btn pri" type="submit">保存</button></div>
+</form></div>
+<div class="toast" id="toast"></div>
+
+<script>
+{
+const P={L:'Linda',E:'Ee Teng'};
+const CATS=[['food','餐饮'],['trans','交通'],['stay','住宿'],['shop','购物'],['fun','门票'],['other','其他']];
+const SPL=[['equal','两人平分'],['L','全算 Linda'],['E','全算 Ee Teng']];
+const KEY='gz-offline-v1';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const f2=n=>(+n||0).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2});
+const today=()=>new Date(Date.now()+8*36e5).toISOString().slice(0,10);
+const toast=t=>{$('toast').textContent=t;$('toast').classList.add('on');setTimeout(()=>$('toast').classList.remove('on'),1800)};
+let S={rows:[],rate:0.6,dev:Math.random().toString(36).slice(2,8)},ok=true,edit=null;
+try{const v=JSON.parse(localStorage.getItem(KEY)||'null');if(v&&Array.isArray(v.rows))S=Object.assign(S,v);localStorage.setItem(KEY,JSON.stringify(S))}catch(e){ok=false;$('nostore').hidden=false}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){$('nostore').hidden=false}};
+const chips=(el,n,o)=>el.innerHTML=o.map(([v,t])=>`<label class="chip"><input type="radio" name="${n}" value="${v}"><span>${t}</span></label>`).join('');
+chips($('fCat'),'cat',CATS);chips($('fPay'),'pay',[['L','Linda'],['E','Ee Teng']]);chips($('fSplit'),'split',SPL);
+const setR=(n,v)=>{const i=document.querySelector(`input[name=${n}][value="${v}"]`);if(i)i.checked=true};
+const getR=n=>document.querySelector(`input[name=${n}]:checked`)?.value;
+const myr=r=>r.cur==='CNY'?r.amount*S.rate:r.amount;
+function calc(){const paid={L:0,E:0},owe={L:0,E:0};let tot=0;
+  for(const r of S.rows){const v=myr(r);paid[r.payer]+=v;if(r.split==='equal'){owe.L+=v/2;owe.E+=v/2}else owe[r.split]+=v;tot+=v}
+  return{paid,tot,net:paid.L-owe.L}}
+function render(){
+  const c=calc(),n=Math.round(c.net*100)/100;
+  $('pL').textContent='RM'+f2(c.paid.L);$('pE').textContent='RM'+f2(c.paid.E);
+  $('tot').textContent=`这部手机记下的开销 RM${f2(c.tot)}`;
+  $('who').textContent=!S.rows.length?'还没有记录':Math.abs(n)<0.01?'目前打平':n>0?'Ee Teng 应转给 Linda':'Linda 应转给 Ee Teng';
+  $('amt').textContent='RM'+f2(Math.abs(n));$('rate').value=S.rate;
+  if(!S.rows.length){$('list').innerHTML='<div class="empty">点右下角「记一笔」开始</div>';return}
+  const g={};for(const r of [...S.rows].sort((a,b)=>b.date.localeCompare(a.date)||b.ts-a.ts))(g[r.date]??=[]).push(r);
+  $('list').innerHTML=Object.entries(g).map(([d,rs])=>`<div class="day"><h3><span>${esc(d)}</span><span>RM${f2(rs.reduce((a,r)=>a+myr(r),0))}</span></h3>${rs.map(r=>`<div class="it" data-id="${esc(r.id)}"><div><div class="t">${esc(r.title||(CATS.find(c=>c[0]===r.cat)||CATS[5])[1])}</div><div class="m">${P[r.payer]} 付 · ${(SPL.find(s=>s[0]===r.split)||SPL[0])[1]}</div></div><div class="r"><b>${r.cur==='CNY'?'¥':'RM'}${f2(r.amount)}</b>${r.cur==='CNY'?`<small>≈ RM${f2(myr(r))}</small>`:''}</div></div>`).join('')}</div>`).join('');
+}
+function open(r){edit=r?.id||null;$('fT').textContent=r?'修改这笔':'记一笔';
+  $('fAmt').value=r?.amount??'';$('fCur').value=r?.cur||'CNY';$('fTi').value=r?.title||'';$('fDate').value=r?.date||today();$('fNote').value=r?.note||'';
+  document.querySelectorAll('#form input[type=radio]').forEach(i=>i.checked=false);
+  setR('cat',r?.cat||'food');setR('pay',r?.payer||'L');setR('split',r?.split||'equal');
+  $('fDel').hidden=!r;$('fErr').textContent='';$('sheet').classList.add('on');setTimeout(()=>$('fAmt').focus(),50)}
+const close=()=>$('sheet').classList.remove('on');
+$('add').onclick=()=>open(null);$('fX').onclick=close;$('sheet').onclick=e=>{if(e.target===$('sheet'))close()};
+$('list').onclick=e=>{const it=e.target.closest('.it');if(it)open(S.rows.find(r=>r.id===it.dataset.id))};
+$('form').onsubmit=e=>{e.preventDefault();const amount=Math.round(parseFloat($('fAmt').value)*100)/100;
+  if(!(amount>0)){$('fErr').textContent='请填写金额';return}
+  const r={id:edit||('off-'+S.dev+'-'+Date.now().toString(36)),amount,cur:$('fCur').value,title:$('fTi').value.trim(),cat:getR('cat')||'other',payer:getR('pay')||'L',split:getR('split')||'equal',date:$('fDate').value||today(),note:$('fNote').value.trim(),ts:Date.now()};
+  const i=S.rows.findIndex(x=>x.id===r.id);i>=0?S.rows[i]=r:S.rows.push(r);save();render();close();toast('已保存在这部手机')};
+$('fDel').onclick=()=>{if($('fDel').dataset.s!=='1'){$('fDel').dataset.s='1';$('fDel').textContent='再按一次确认';setTimeout(()=>{$('fDel').dataset.s='';$('fDel').textContent='删除'},3000);return}
+  S.rows=S.rows.filter(r=>r.id!==edit);save();render();close();toast('已删除')};
+$('saveRate').onclick=()=>{const v=parseFloat($('rate').value);if(v>0){S.rate=v;save();render();toast('汇率已更新')}};
+async function copy(t,m){try{await navigator.clipboard.writeText(t);toast(m)}catch(e){$('box').hidden=false;$('box').value=t;$('box').select();toast('请长按下方文字复制')}}
+$('exp').onclick=()=>copy(JSON.stringify({app:'gz-ledger',v:1,rate:S.rate,rows:S.rows}),'已复制备份码');
+$('sum').onclick=()=>{const c=calc(),n=c.net;copy(`广州旅途开销（离线记录）RM${f2(c.tot)}，汇率 1¥=RM${S.rate}\nLinda 付 RM${f2(c.paid.L)}，Ee Teng 付 RM${f2(c.paid.E)}\n${Math.abs(n)<0.01?'打平':(n>0?'Ee Teng → Linda':'Linda → Ee Teng')+' RM'+f2(Math.abs(n))}`,'已复制摘要')};
+$('imp').onclick=()=>{$('box').hidden=false;$('impRow').hidden=false;$('box').value='';$('box').focus()};
+$('impGo').onclick=()=>{try{const d=JSON.parse($('box').value.trim());if(d.app!=='gz-ledger'||!Array.isArray(d.rows))throw 0;
+  let k=0;for(const r of d.rows){if(!r||!r.id||!(+r.amount>0))continue;const i=S.rows.findIndex(x=>x.id===r.id);i>=0?S.rows[i]=r:S.rows.push(r);k++}
+  save();render();$('impRow').hidden=true;$('box').hidden=true;toast(`已还原 ${k} 笔`)}catch(e){toast('备份码不正确')}};
+render();
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
