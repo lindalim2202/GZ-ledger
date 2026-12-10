@@ -59,10 +59,10 @@ textarea.out{font:12px/1.4 monospace;min-height:120px}
 </head>
 <body>
 <header class="top"><div class="in">
-  <h1>广州记账 · 离线版</h1>
+  <h1>广州记账 · 离线版 <a href="trip.html" style="color:#ffd58a;font-size:14px;font-weight:400;float:right">行程 →</a></h1>
   <div class="who" id="who">还没有记录</div>
   <div class="amt" id="amt">RM0.00</div>
-  <div class="sub" id="tot">这部手机记下的旅途开销</div>
+  <div class="sub" id="tot">含出发前已付的机票、酒店、保险</div>
   <div class="ppl"><div>Linda 已付<b id="pL">RM0.00</b></div><div>Ee Teng 已付<b id="pE">RM0.00</b></div></div>
 </div></header>
 
@@ -117,6 +117,14 @@ const toast=t=>{$('toast').textContent=t;$('toast').classList.add('on');setTimeo
 let S={rows:[],rate:0.6,dev:Math.random().toString(36).slice(2,8)},ok=true,edit=null;
 try{const v=JSON.parse(localStorage.getItem(KEY)||'null');if(v&&Array.isArray(v.rows))S=Object.assign(S,v);localStorage.setItem(KEY,JSON.stringify(S))}catch(e){ok=false;$('nostore').hidden=false}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){$('nostore').hidden=false}};
+const SEED=[
+ {id:'pre-flight',sv:1,amount:2209.12,cur:'MYR',title:'机票 CZ8072 / CZ3047（2人）',cat:'trans',payer:'L',split:'equal',date:'2026-11-14',note:'出发前已付 · Traveloka',ts:1},
+ {id:'pre-hotel',sv:2,amount:777.79,cur:'MYR',title:'宜致酒店 4晚（新订单）',cat:'stay',payer:'L',split:'equal',date:'2027-01-03',note:'1月3日从信用卡扣款',ts:2},
+ {id:'pre-insurance',sv:1,amount:128.25,cur:'MYR',title:'旅游保险',cat:'other',payer:'L',split:'equal',date:'2026-11-14',note:'出发前已付',ts:3}];
+S.gone=Array.isArray(S.gone)?S.gone:[];
+for(const d of SEED){if(S.gone.includes(d.id))continue;const i=S.rows.findIndex(r=>r.id===d.id);if(i<0)S.rows.push({...d});else if((S.rows[i].sv||0)<d.sv)S.rows[i]={...d}}
+save();
+
 const chips=(el,n,o)=>el.innerHTML=o.map(([v,t])=>`<label class="chip"><input type="radio" name="${n}" value="${v}"><span>${t}</span></label>`).join('');
 chips($('fCat'),'cat',CATS);chips($('fPay'),'pay',[['L','Linda'],['E','Ee Teng']]);chips($('fSplit'),'split',SPL);
 const setR=(n,v)=>{const i=document.querySelector(`input[name=${n}][value="${v}"]`);if(i)i.checked=true};
@@ -128,7 +136,7 @@ function calc(){const paid={L:0,E:0},owe={L:0,E:0};let tot=0;
 function render(){
   const c=calc(),n=Math.round(c.net*100)/100;
   $('pL').textContent='RM'+f2(c.paid.L);$('pE').textContent='RM'+f2(c.paid.E);
-  $('tot').textContent=`这部手机记下的开销 RM${f2(c.tot)}`;
+  $('tot').textContent=`全部开销 RM${f2(c.tot)}（含出发前已付）`;
   $('who').textContent=!S.rows.length?'还没有记录':Math.abs(n)<0.01?'目前打平':n>0?'Ee Teng 应转给 Linda':'Linda 应转给 Ee Teng';
   $('amt').textContent='RM'+f2(Math.abs(n));$('rate').value=S.rate;
   if(!S.rows.length){$('list').innerHTML='<div class="empty">点右下角「记一笔」开始</div>';return}
@@ -146,9 +154,9 @@ $('list').onclick=e=>{const it=e.target.closest('.it');if(it)open(S.rows.find(r=
 $('form').onsubmit=e=>{e.preventDefault();const amount=Math.round(parseFloat($('fAmt').value)*100)/100;
   if(!(amount>0)){$('fErr').textContent='请填写金额';return}
   const r={id:edit||('off-'+S.dev+'-'+Date.now().toString(36)),amount,cur:$('fCur').value,title:$('fTi').value.trim(),cat:getR('cat')||'other',payer:getR('pay')||'L',split:getR('split')||'equal',date:$('fDate').value||today(),note:$('fNote').value.trim(),ts:Date.now()};
-  const i=S.rows.findIndex(x=>x.id===r.id);i>=0?S.rows[i]=r:S.rows.push(r);save();render();close();toast('已保存在这部手机')};
+  const i=S.rows.findIndex(x=>x.id===r.id);if(i>=0&&S.rows[i].sv)r.sv=S.rows[i].sv;i>=0?S.rows[i]=r:S.rows.push(r);save();render();close();toast('已保存在这部手机')};
 $('fDel').onclick=()=>{if($('fDel').dataset.s!=='1'){$('fDel').dataset.s='1';$('fDel').textContent='再按一次确认';setTimeout(()=>{$('fDel').dataset.s='';$('fDel').textContent='删除'},3000);return}
-  S.rows=S.rows.filter(r=>r.id!==edit);save();render();close();toast('已删除')};
+  if(/^pre-/.test(edit)&&!S.gone.includes(edit))S.gone.push(edit);S.rows=S.rows.filter(r=>r.id!==edit);save();render();close();toast('已删除')};
 $('saveRate').onclick=()=>{const v=parseFloat($('rate').value);if(v>0){S.rate=v;save();render();toast('汇率已更新')}};
 async function copy(t,m){try{await navigator.clipboard.writeText(t);toast(m)}catch(e){$('box').hidden=false;$('box').value=t;$('box').select();toast('请长按下方文字复制')}}
 $('exp').onclick=()=>copy(JSON.stringify({app:'gz-ledger',v:1,rate:S.rate,rows:S.rows}),'已复制备份码');
