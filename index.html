@@ -69,6 +69,7 @@ textarea.out{font:12px/1.4 monospace;min-height:120px}
 <main>
   <div class="warn" id="nostore" hidden>这个浏览器无法保存资料，关掉页面后记录会消失。请换用 Chrome 或 Safari 打开这个文件。</div>
   <section class="card"><h2>账目</h2><div id="list"></div></section>
+  <section class="card" id="trashCard" hidden><h2>最近删除</h2><p class="note" style="margin:0 0 6px">删除的账目在这里保留 7 天，之后自动永久删除。不计入结算。</p><div id="trash"></div></section>
   <section class="card">
     <h2>汇率</h2>
     <div class="row" style="align-items:center">1 人民币 = RM <input id="rate" type="number" step="0.0001" inputmode="decimal" style="width:7em"> <button class="btn" id="saveRate">保存</button></div>
@@ -131,16 +132,17 @@ const setR=(n,v)=>{const i=document.querySelector(`input[name=${n}][value="${v}"
 const getR=n=>document.querySelector(`input[name=${n}]:checked`)?.value;
 const myr=r=>r.cur==='CNY'?r.amount*S.rate:r.amount;
 function calc(){const paid={L:0,E:0},owe={L:0,E:0};let tot=0;
-  for(const r of S.rows){const v=myr(r);paid[r.payer]+=v;if(r.split==='equal'){owe.L+=v/2;owe.E+=v/2}else owe[r.split]+=v;tot+=v}
+  for(const r of S.rows){if(r.deleted)continue;const v=myr(r);paid[r.payer]+=v;if(r.split==='equal'){owe.L+=v/2;owe.E+=v/2}else owe[r.split]+=v;tot+=v}
   return{paid,tot,net:paid.L-owe.L}}
 function render(){
+  const live=S.rows.filter(r=>!r.deleted);renderTrash();
   const c=calc(),n=Math.round(c.net*100)/100;
   $('pL').textContent='RM'+f2(c.paid.L);$('pE').textContent='RM'+f2(c.paid.E);
   $('tot').textContent=`全部开销 RM${f2(c.tot)}（含出发前已付）`;
-  $('who').textContent=!S.rows.length?'还没有记录':Math.abs(n)<0.01?'目前打平':n>0?'Ee Teng 应转给 Linda':'Linda 应转给 Ee Teng';
+  $('who').textContent=!live.length?'还没有记录':Math.abs(n)<0.01?'目前打平':n>0?'Ee Teng 应转给 Linda':'Linda 应转给 Ee Teng';
   $('amt').textContent='RM'+f2(Math.abs(n));$('rate').value=S.rate;
-  if(!S.rows.length){$('list').innerHTML='<div class="empty">点右下角「记一笔」开始</div>';return}
-  const g={};for(const r of [...S.rows].sort((a,b)=>b.date.localeCompare(a.date)||b.ts-a.ts))(g[r.date]??=[]).push(r);
+  if(!live.length){$('list').innerHTML='<div class="empty">点右下角「记一笔」开始</div>';return}
+  const g={};for(const r of [...live].sort((a,b)=>b.date.localeCompare(a.date)||b.ts-a.ts))(g[r.date]??=[]).push(r);
   $('list').innerHTML=Object.entries(g).map(([d,rs])=>`<div class="day"><h3><span>${esc(d)}</span><span>RM${f2(rs.reduce((a,r)=>a+myr(r),0))}</span></h3>${rs.map(r=>`<div class="it" data-id="${esc(r.id)}"><div><div class="t">${esc(r.title||(CATS.find(c=>c[0]===r.cat)||CATS[5])[1])}</div><div class="m">${P[r.payer]} 付 · ${(SPL.find(s=>s[0]===r.split)||SPL[0])[1]}</div></div><div class="r"><b>${r.cur==='CNY'?'¥':'RM'}${f2(r.amount)}</b>${r.cur==='CNY'?`<small>≈ RM${f2(myr(r))}</small>`:''}</div></div>`).join('')}</div>`).join('');
 }
 function open(r){edit=r?.id||null;$('fT').textContent=r?'修改这笔':'记一笔';
@@ -156,7 +158,14 @@ $('form').onsubmit=e=>{e.preventDefault();const amount=Math.round(parseFloat($('
   const r={id:edit||('off-'+S.dev+'-'+Date.now().toString(36)),amount,cur:$('fCur').value,title:$('fTi').value.trim(),cat:getR('cat')||'other',payer:getR('pay')||'L',split:getR('split')||'equal',date:$('fDate').value||today(),note:$('fNote').value.trim(),ts:Date.now()};
   const i=S.rows.findIndex(x=>x.id===r.id);if(i>=0&&S.rows[i].sv)r.sv=S.rows[i].sv;i>=0?S.rows[i]=r:S.rows.push(r);save();render();close();toast('已保存在这部手机')};
 $('fDel').onclick=()=>{if($('fDel').dataset.s!=='1'){$('fDel').dataset.s='1';$('fDel').textContent='再按一次确认';setTimeout(()=>{$('fDel').dataset.s='';$('fDel').textContent='删除'},3000);return}
-  if(/^pre-/.test(edit)&&!S.gone.includes(edit))S.gone.push(edit);S.rows=S.rows.filter(r=>r.id!==edit);save();render();close();toast('已删除')};
+  const dr=S.rows.find(r=>r.id===edit);if(dr){dr.deleted=true;dr.deletedAt=Date.now()}save();render();close();toast('已移到「最近删除」，7 天内可恢复')};
+function renderTrash(){const t=S.rows.filter(r=>r.deleted).sort((a,b)=>(b.deletedAt||0)-(a.deletedAt||0));$('trashCard').hidden=!t.length;
+  $('trash').innerHTML=t.map(r=>{const left=Math.max(0,Math.ceil(7-(Date.now()-(+r.deletedAt||0))/864e5));return `<div class="it" style="cursor:default"><div><div class="t">${esc(r.title||(CATS.find(c=>c[0]===r.cat)||CATS[5])[1])} · ${r.cur==='CNY'?'¥':'RM'}${f2(r.amount)}</div><div class="m">${esc(r.date)} · 还剩 ${left} 天</div></div><div class="row" style="flex-wrap:nowrap"><button class="btn" data-restore="${esc(r.id)}">恢复</button><button class="btn danger" data-purge="${esc(r.id)}">永久删除</button></div></div>`}).join('')}
+function purge(id){if(/^pre-/.test(id)&&!S.gone.includes(id))S.gone.push(id);S.rows=S.rows.filter(r=>r.id!==id)}
+$('trash').onclick=e=>{const rb=e.target.closest('[data-restore]'),pb=e.target.closest('[data-purge]');
+  if(rb){const r=S.rows.find(x=>x.id===rb.dataset.restore);if(r){delete r.deleted;delete r.deletedAt;save();render();toast('已恢复')}}
+  if(pb){if(pb.dataset.sure!=='1'){pb.dataset.sure='1';pb.textContent='再按一次';setTimeout(()=>{pb.dataset.sure='';pb.textContent='永久删除'},3000);return}purge(pb.dataset.purge);save();render();toast('已永久删除')}};
+for(const r of S.rows.filter(r=>r.deleted&&Date.now()-(+r.deletedAt||0)>7*864e5))purge(r.id);save();
 $('saveRate').onclick=()=>{const v=parseFloat($('rate').value);if(v>0){S.rate=v;save();render();toast('汇率已更新')}};
 async function copy(t,m){try{await navigator.clipboard.writeText(t);toast(m)}catch(e){$('box').hidden=false;$('box').value=t;$('box').select();toast('请长按下方文字复制')}}
 $('exp').onclick=()=>copy(JSON.stringify({app:'gz-ledger',v:1,rate:S.rate,rows:S.rows}),'已复制备份码');
