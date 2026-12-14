@@ -121,7 +121,8 @@ const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){$('nost
 const SEED=[
  {id:'pre-flight',sv:1,amount:2209.12,cur:'MYR',title:'机票 CZ8072 / CZ3047（2人）',cat:'trans',payer:'L',split:'equal',date:'2026-11-14',note:'出发前已付 · Traveloka',ts:1},
  {id:'pre-hotel',sv:2,amount:777.79,cur:'MYR',title:'宜致酒店 4晚（新订单）',cat:'stay',payer:'L',split:'equal',date:'2027-01-03',note:'1月3日从信用卡扣款',ts:2},
- {id:'pre-insurance',sv:1,amount:128.25,cur:'MYR',title:'旅游保险',cat:'other',payer:'L',split:'equal',date:'2026-11-14',note:'出发前已付',ts:3}];
+ {id:'pre-insurance',sv:1,amount:128.25,cur:'MYR',title:'旅游保险',cat:'other',payer:'L',split:'equal',date:'2026-11-14',note:'出发前已付',ts:3},
+ {id:'pre-settle-20261210',sv:1,amount:1557.58,cur:'MYR',title:'还款',cat:'settle',payer:'E',split:'L',date:'2026-12-10',note:'OCBC 转账 · Ee Teng 还给 Linda',ts:4}];
 S.gone=Array.isArray(S.gone)?S.gone:[];
 for(const d of SEED){if(S.gone.includes(d.id))continue;const i=S.rows.findIndex(r=>r.id===d.id);if(i<0)S.rows.push({...d});else if((S.rows[i].sv||0)<d.sv)S.rows[i]={...d}}
 save();
@@ -132,7 +133,7 @@ const setR=(n,v)=>{const i=document.querySelector(`input[name=${n}][value="${v}"
 const getR=n=>document.querySelector(`input[name=${n}]:checked`)?.value;
 const myr=r=>r.cur==='CNY'?r.amount*S.rate:r.amount;
 function calc(){const paid={L:0,E:0},owe={L:0,E:0};let tot=0;
-  for(const r of S.rows){if(r.deleted)continue;const v=myr(r);paid[r.payer]+=v;if(r.split==='equal'){owe.L+=v/2;owe.E+=v/2}else owe[r.split]+=v;tot+=v}
+  for(const r of S.rows){if(r.deleted)continue;const v=myr(r);paid[r.payer]+=v;if(r.split==='equal'){owe.L+=v/2;owe.E+=v/2}else owe[r.split]+=v;if(r.cat!=='settle')tot+=v}
   return{paid,tot,net:paid.L-owe.L}}
 function render(){
   const live=S.rows.filter(r=>!r.deleted);renderTrash();
@@ -143,7 +144,7 @@ function render(){
   $('amt').textContent='RM'+f2(Math.abs(n));$('rate').value=S.rate;
   if(!live.length){$('list').innerHTML='<div class="empty">点右下角「记一笔」开始</div>';return}
   const g={};for(const r of [...live].sort((a,b)=>b.date.localeCompare(a.date)||b.ts-a.ts))(g[r.date]??=[]).push(r);
-  $('list').innerHTML=Object.entries(g).map(([d,rs])=>`<div class="day"><h3><span>${esc(d)}</span><span>RM${f2(rs.reduce((a,r)=>a+myr(r),0))}</span></h3>${rs.map(r=>`<div class="it" data-id="${esc(r.id)}"><div><div class="t">${esc(r.title||(CATS.find(c=>c[0]===r.cat)||CATS[5])[1])}</div><div class="m">${P[r.payer]} 付 · ${(SPL.find(s=>s[0]===r.split)||SPL[0])[1]}</div></div><div class="r"><b>${r.cur==='CNY'?'¥':'RM'}${f2(r.amount)}</b>${r.cur==='CNY'?`<small>≈ RM${f2(myr(r))}</small>`:''}</div></div>`).join('')}</div>`).join('');
+  $('list').innerHTML=Object.entries(g).map(([d,rs])=>`<div class="day"><h3><span>${esc(d)}</span><span>RM${f2(rs.filter(r=>r.cat!=='settle').reduce((a,r)=>a+myr(r),0))}</span></h3>${rs.map(r=>`<div class="it" data-id="${esc(r.id)}"><div><div class="t">${esc(r.title||(CATS.find(c=>c[0]===r.cat)||CATS[5])[1])}</div><div class="m">${r.cat==='settle'?`${P[r.payer]} → ${P[r.payer==='L'?'E':'L']}`:`${P[r.payer]} 付 · ${(SPL.find(s=>s[0]===r.split)||SPL[0])[1]}`}</div></div><div class="r"><b>${r.cur==='CNY'?'¥':'RM'}${f2(r.amount)}</b>${r.cur==='CNY'?`<small>≈ RM${f2(myr(r))}</small>`:''}</div></div>`).join('')}</div>`).join('');
 }
 function open(r){edit=r?.id||null;$('fT').textContent=r?'修改这笔':'记一笔';
   $('fAmt').value=r?.amount??'';$('fCur').value=r?.cur||'CNY';$('fTi').value=r?.title||'';$('fDate').value=r?.date||today();$('fNote').value=r?.note||'';
@@ -155,7 +156,7 @@ $('add').onclick=()=>open(null);$('fX').onclick=close;$('sheet').onclick=e=>{if(
 $('list').onclick=e=>{const it=e.target.closest('.it');if(it)open(S.rows.find(r=>r.id===it.dataset.id))};
 $('form').onsubmit=e=>{e.preventDefault();const amount=Math.round(parseFloat($('fAmt').value)*100)/100;
   if(!(amount>0)){$('fErr').textContent='请填写金额';return}
-  const r={id:edit||('off-'+S.dev+'-'+Date.now().toString(36)),amount,cur:$('fCur').value,title:$('fTi').value.trim(),cat:getR('cat')||'other',payer:getR('pay')||'L',split:getR('split')||'equal',date:$('fDate').value||today(),note:$('fNote').value.trim(),ts:Date.now()};
+  const r={id:edit||('off-'+S.dev+'-'+Date.now().toString(36)),amount,cur:$('fCur').value,title:$('fTi').value.trim(),cat:(S.rows.find(x=>x.id===edit)||{}).cat==='settle'?'settle':getR('cat')||'other',payer:getR('pay')||'L',split:getR('split')||'equal',date:$('fDate').value||today(),note:$('fNote').value.trim(),ts:Date.now()};
   const i=S.rows.findIndex(x=>x.id===r.id);if(i>=0&&S.rows[i].sv)r.sv=S.rows[i].sv;i>=0?S.rows[i]=r:S.rows.push(r);save();render();close();toast('已保存在这部手机')};
 $('fDel').onclick=()=>{if($('fDel').dataset.s!=='1'){$('fDel').dataset.s='1';$('fDel').textContent='再按一次确认';setTimeout(()=>{$('fDel').dataset.s='';$('fDel').textContent='删除'},3000);return}
   const dr=S.rows.find(r=>r.id===edit);if(dr){dr.deleted=true;dr.deletedAt=Date.now()}save();render();close();toast('已移到「最近删除」，7 天内可恢复')};
